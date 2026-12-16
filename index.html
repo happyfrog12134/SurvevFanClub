@@ -57,7 +57,7 @@
   <div id="game" hidden>
     <nav class="browser-bar" aria-label="Survev controls">
       <button id="survevButton" type="button" onclick="selectGame('survev')" aria-pressed="true">Play Survev.io</button>
-      <button id="resurvivButton" type="button" onclick="selectGame('resurviv')" aria-pressed="false">Play Resurviv.io</button>
+      <button id="resurvivButton" type="button" onclick="selectGame('resurviv')" aria-pressed="false">Play Resurviv.biz</button>
       <button type="button" onclick="reloadSite()" title="Reload selected game">&#8635; Reload</button>
       <button type="button" onclick="fullscreenFrame()">Fullscreen</button>
       <button type="button" onclick="openGameWindow()">Open selected game in a new window &#8599;</button>
@@ -80,7 +80,7 @@
     const sessionKey = 'survevDemoSession';
     const gameUrls = {
       survev: 'https://survev.io',
-      resurviv: 'https://resurviv.io'
+      resurviv: 'https://resurviv.biz'
     };
     const selectedGameKey = 'survevSelectedGame';
     let selectedGame = localStorage.getItem(selectedGameKey) === 'resurviv' ? 'resurviv' : 'survev';
@@ -126,7 +126,7 @@
       frame.src = gameUrls[gameName];
       document.getElementById('survevButton').setAttribute('aria-pressed', String(gameName === 'survev'));
       document.getElementById('resurvivButton').setAttribute('aria-pressed', String(gameName === 'resurviv'));
-      frame.title = gameName === 'survev' ? 'Survev.io' : 'Resurviv.io';
+      frame.title = gameName === 'survev' ? 'Survev.io' : 'Resurviv.biz';
     }
 
     function setSignupMode(signup) {
