@@ -7,29 +7,186 @@
   <style>
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; min-width: 0; }
-    body { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; width: 100%; height: 100vh; height: 100dvh; margin: 0; padding: 10px; background: #1e241b; color: white; overflow: hidden; font-family: sans-serif; }
+    body { width: 100%; height: 100vh; height: 100dvh; margin: 0; background: #1e241b; color: white; overflow: hidden; font-family: sans-serif; }
+    #accountGate { display: grid; place-items: center; width: 100%; height: 100%; overflow: auto; padding: 20px; }
+    #accountGate[hidden], #game[hidden] { display: none; }
+    .account-card { width: min(100%, 420px); padding: 24px; background: #2c3527; border: 1px solid #4a5942; border-radius: 10px; box-shadow: 0 12px 36px #0006; }
+    .account-card h1 { margin: 0 0 8px; }
+    .account-note { color: #d3ddcd; line-height: 1.5; }
+    .account-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 18px 0; }
+    .account-form { display: grid; gap: 12px; }
+    .account-form label { display: grid; gap: 5px; font-size: 14px; }
+    .account-form input { width: 100%; padding: 10px; border: 1px solid #65745c; border-radius: 5px; background: #161a14; color: white; font: inherit; }
+    .account-message { min-height: 1.4em; margin: 12px 0 0; color: #f3c98b; }
+    #game { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; width: 100%; height: 100%; padding: 10px; }
     .browser-bar { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; background: #2c3527; padding: 8px; border-radius: 8px; }
     button { padding: 8px 12px; font-size: 14px; background: #4a5942; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
     button:hover { background: #5c6e52; }
     iframe { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 2px solid #4a5942; border-radius: 8px; background: #000; }
     @media (max-width: 700px) {
-      body { padding: 5px; }
+      #game { padding: 5px; }
       button { flex: 1 1 auto; padding: 8px 6px; }
     }
   </style>
 </head>
 <body>
 
-  <nav class="browser-bar" aria-label="Survev controls">
-    <button type="button" onclick="reloadSite()" title="Reload Survev.io">&#8635; Reload</button>
-    <button type="button" onclick="fullscreenFrame()">Fullscreen</button>
-    <button type="button" onclick="openSurvevWindow()">Open Survev.io in a new window &#8599;</button>
-  </nav>
+  <main id="accountGate">
+    <section class="account-card" aria-labelledby="accountTitle">
+      <h1 id="accountTitle">Enter Survev.io</h1>
+      <p class="account-note">Create an account or sign in with a username and password. No email required. Demo accounts are stored in this browser and are not secure authentication.</p>
+      <div class="account-tabs" role="group" aria-label="Account options">
+        <button id="signupTab" type="button" aria-pressed="true">Create account</button>
+        <button id="signinTab" type="button" aria-pressed="false">Sign in</button>
+      </div>
+      <form id="accountForm" class="account-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" autocomplete="username" autocapitalize="none" spellcheck="false" title="Use 3-24 letters, numbers, or underscores." required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" minlength="8" autocomplete="current-password" required>
+        <div id="confirmGroup">
+          <label for="confirmPassword">Confirm password</label>
+          <input id="confirmPassword" name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <button id="submitAccount" type="submit">Create account</button>
+      </form>
+      <p id="accountMessage" class="account-message" role="status" aria-live="polite"></p>
+    </section>
+  </main>
 
-  <iframe id="browserFrame" src="https://survev.io" title="Survev.io" allowfullscreen></iframe>
+  <div id="game" hidden>
+    <nav class="browser-bar" aria-label="Survev controls">
+      <button type="button" onclick="reloadSite()" title="Reload Survev.io">&#8635; Reload</button>
+      <button type="button" onclick="fullscreenFrame()">Fullscreen</button>
+      <button type="button" onclick="openSurvevWindow()">Open Survev.io in a new window &#8599;</button>
+      <button type="button" onclick="signOut()">Sign out</button>
+    </nav>
+    <iframe id="browserFrame" src="about:blank" title="Survev.io" allowfullscreen></iframe>
+  </div>
 
   <script>
     const frame = document.getElementById('browserFrame');
+    const accountGate = document.getElementById('accountGate');
+    const game = document.getElementById('game');
+    const accountForm = document.getElementById('accountForm');
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+    const confirmPasswordInput = document.getElementById('confirmPassword');
+    const confirmGroup = document.getElementById('confirmGroup');
+    const accountMessage = document.getElementById('accountMessage');
+    const accountsKey = 'survevDemoAccounts';
+    const sessionKey = 'survevDemoSession';
+    const gameUrl = 'https://survev.io';
+    let isSignup = true;
+
+    function loadAccounts() {
+      const saved = localStorage.getItem(accountsKey);
+      if (!saved) return [];
+      const accounts = JSON.parse(saved);
+      if (!Array.isArray(accounts)) throw new Error('Saved account data is invalid.');
+      return accounts;
+    }
+
+    function toHex(bytes) {
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    function fromHex(hex) {
+      return Uint8Array.from(hex.match(/.{2}/g), byte => parseInt(byte, 16));
+    }
+
+    async function hashPassword(password, salt) {
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+      const hash = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' },
+        key,
+        256
+      );
+      return toHex(new Uint8Array(hash));
+    }
+
+    function enterGame(username) {
+      localStorage.setItem(sessionKey, username);
+      accountGate.hidden = true;
+      game.hidden = false;
+      frame.src = gameUrl;
+    }
+
+    function setSignupMode(signup) {
+      isSignup = signup;
+      confirmGroup.hidden = !signup;
+      confirmPasswordInput.required = signup;
+      passwordInput.autocomplete = signup ? 'new-password' : 'current-password';
+      document.getElementById('signupTab').setAttribute('aria-pressed', String(signup));
+      document.getElementById('signinTab').setAttribute('aria-pressed', String(!signup));
+      document.getElementById('submitAccount').textContent = signup ? 'Create account' : 'Sign in';
+      accountMessage.textContent = '';
+    }
+
+    document.getElementById('signupTab').addEventListener('click', () => setSignupMode(true));
+    document.getElementById('signinTab').addEventListener('click', () => setSignupMode(false));
+
+    accountForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      accountMessage.textContent = '';
+      const username = usernameInput.value.trim();
+      const usernameKey = username.toLowerCase();
+      const password = passwordInput.value;
+
+      try {
+        const accounts = loadAccounts();
+        const existing = accounts.find(account => account.username.toLowerCase() === usernameKey);
+
+        if (isSignup) {
+          if (existing) throw new Error('That username already has an account in this browser.');
+          if (password !== confirmPasswordInput.value) throw new Error('The passwords do not match.');
+          const salt = crypto.getRandomValues(new Uint8Array(16));
+          accounts.push({
+            username,
+            salt: toHex(salt),
+            passwordHash: await hashPassword(password, salt)
+          });
+          localStorage.setItem(accountsKey, JSON.stringify(accounts));
+        } else {
+          if (!existing) throw new Error('No account with that username exists in this browser.');
+          const candidateHash = await hashPassword(password, fromHex(existing.salt));
+          if (candidateHash !== existing.passwordHash) throw new Error('Incorrect password.');
+        }
+
+        enterGame(existing?.username || username);
+      } catch (error) {
+        accountMessage.textContent = error instanceof Error
+          ? error.message
+          : "Unable to access this browser's account storage.";
+      }
+    });
+
+    function signOut() {
+      localStorage.removeItem(sessionKey);
+      frame.src = 'about:blank';
+      game.hidden = true;
+      accountGate.hidden = false;
+      accountForm.reset();
+      usernameInput.focus();
+    }
+
+    try {
+      const savedUsername = localStorage.getItem(sessionKey);
+      if (savedUsername) {
+        const account = loadAccounts().find(item => item.username.toLowerCase() === savedUsername.toLowerCase());
+        if (account) {
+          accountGate.hidden = true;
+          game.hidden = false;
+          frame.src = gameUrl;
+        } else {
+          localStorage.removeItem(sessionKey);
+        }
+      }
+    } catch (error) {
+      accountMessage.textContent = error instanceof Error
+        ? error.message
+        : "Unable to access this browser's account storage.";
+    }
 
     function reloadSite() {
       frame.src = frame.src;
@@ -43,7 +200,7 @@
 
     function openSurvevWindow() {
       const features = `width=${screen.availWidth},height=${screen.availHeight},left=0,top=0,menubar=no,toolbar=no,location=no,status=no`;
-      window.open('https://survev.io', 'Survev', features);
+      window.open(gameUrl, 'Survev', features);
     }
   </script>
 
