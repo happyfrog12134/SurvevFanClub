@@ -43,7 +43,15 @@
     .browser-bar { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; background: var(--panel-background); padding: 8px; border-radius: 8px; }
     button { padding: 8px 12px; font-size: 14px; background: var(--button-background); color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
     button:hover { background: var(--button-hover); }
-    iframe { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 2px solid #4a5942; border-radius: 8px; background: #000; }
+    .game-frame { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 2px solid #4a5942; border-radius: 8px; background: #000; }
+    iframe { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; border: 0; background: #000; }
+    .loading-overlay { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 12px; background: #000b; color: white; }
+    .loading-overlay[hidden] { display: none; }
+    .loading-spinner { width: 48px; height: 48px; border: 5px solid #ffffff55; border-top-color: var(--button-background); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .loading-spinner { animation-duration: 2s; }
+    }
     @media (max-width: 700px) {
       #game { padding: 5px; }
       button { flex: 1 1 auto; padding: 8px 6px; }
@@ -124,11 +132,18 @@
       <button type="button" onclick="openGameWindow()">Open selected game in a new window &#8599;</button>
       <button type="button" onclick="signOut()">Sign out</button>
     </nav>
-    <iframe id="browserFrame" src="about:blank" title="Survev.io" allowfullscreen></iframe>
+    <div class="game-frame">
+      <iframe id="browserFrame" src="about:blank" title="Survev.io" allowfullscreen></iframe>
+      <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite" hidden>
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <span>Loading game...</span>
+      </div>
+    </div>
   </div>
 
   <script>
     const frame = document.getElementById('browserFrame');
+    const loadingOverlay = document.getElementById('loadingOverlay');
     const accountGate = document.getElementById('accountGate');
     const homeScreen = document.getElementById('homeScreen');
     const game = document.getElementById('game');
@@ -192,11 +207,13 @@
       localStorage.setItem(selectedGameKey, gameName);
       homeScreen.hidden = true;
       game.hidden = false;
+      loadingOverlay.hidden = false;
       frame.src = gameUrls[gameName];
       frame.title = gameName === 'survev' ? 'Survev.io' : 'Resurviv.biz';
     }
 
     function returnHome() {
+      loadingOverlay.hidden = true;
       frame.src = 'about:blank';
       game.hidden = true;
       homeScreen.hidden = false;
@@ -311,8 +328,13 @@
     applyColors(localStorage.getItem(backgroundColorKey), localStorage.getItem(accentColorKey));
 
     function reloadSite() {
+      loadingOverlay.hidden = false;
       frame.src = frame.src;
     }
+
+    frame.addEventListener('load', () => {
+      loadingOverlay.hidden = true;
+    });
 
     function fullscreenFrame() {
       frame.requestFullscreen().catch(() => {
